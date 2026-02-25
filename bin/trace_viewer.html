@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OpenClaw Trace Viewer</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        :root {
+            --primary: #2563eb;
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #1e293b;
+            --text-light: #64748b;
+            --border: #e2e8f0;
+        }
+        
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            line-height: 1.6;
+        }
+        
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        /* Header */
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 16px;
+            margin-bottom: 24px;
+        }
+        
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+        
+        .header .meta {
+            display: flex;
+            gap: 24px;
+            flex-wrap: wrap;
+            font-size: 14px;
+            opacity: 0.9;
+        }
+        
+        .header .meta-item {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        /* Stats Cards */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        
+        .stat-card {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .stat-card .label {
+            font-size: 13px;
+            color: var(--text-light);
+            margin-bottom: 4px;
+        }
+        
+        .stat-card .value {
+            font-size: 24px;
+            font-weight: 600;
+            color: var(--primary);
+        }
+        
+        .stat-card .value.success { color: var(--success); }
+        .stat-card .value.warning { color: var(--warning); }
+        .stat-card .value.danger { color: var(--danger); }
+        
+        /* Tabs */
+        .tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 20px;
+            border-bottom: 2px solid var(--border);
+            padding-bottom: 8px;
+        }
+        
+        .tab {
+            padding: 8px 16px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--text-light);
+            border-radius: 6px;
+            transition: all 0.2s;
+        }
+        
+        .tab:hover {
+            background: var(--bg);
+        }
+        
+        .tab.active {
+            background: var(--primary);
+            color: white;
+        }
+        
+        /* Timeline */
+        .timeline {
+            position: relative;
+            padding-left: 30px;
+        }
+        
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 8px;
+            top: 0;
+            bottom: 0;
+            width: 2px;
+            background: var(--border);
+        }
+        
+        .timeline-item {
+            position: relative;
+            margin-bottom: 20px;
+            padding: 16px;
+            background: var(--card-bg);
+            border-radius: 10px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            transition: all 0.2s;
+        }
+        
+        .timeline-item:hover {
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+            transform: translateX(4px);
+        }
+        
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: -26px;
+            top: 20px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--primary);
+            border: 2px solid white;
+            box-shadow: 0 0 0 2px var(--primary);
+        }
+        
+        .timeline-item.user::before {
+            background: var(--success);
+            box-shadow: 0 0 0 2px var(--success);
+        }
+        
+        .timeline-item.assistant::before {
+            background: var(--primary);
+            box-shadow: 0 0 0 2px var(--primary);
+        }
+        
+        .timeline-item.tool-call::before {
+            background: var(--warning);
+            box-shadow: 0 0 0 2px var(--warning);
+        }
+        
+        .timeline-item.tool-result::before {
+            background: var(--success);
+            box-shadow: 0 0 0 2px var(--success);
+        }
+        
+        .timeline-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        
+        .timeline-role {
+            font-weight: 600;
+            font-size: 13px;
+            padding: 2px 8px;
+            border-radius: 4px;
+        }
+        
+        .timeline-role.user { background: #d1fae5; color: #065f46; }
+        .timeline-role.assistant { background: #dbeafe; color: #1e40af; }
+        .timeline-role.tool-call { background: #fef3c7; color: #92400e; }
+        .timeline-role.tool-result { background: #d1fae5; color: #065f46; }
+        
+        .timeline-time {
+            font-size: 12px;
+            color: var(--text-light);
+        }
+        
+        .timeline-content {
+            font-size: 14px;
+            color: var(--text);
+        }
+        
+        .timeline-content.thinking {
+            background: #f1f5f9;
+            padding: 10px;
+            border-radius: 6px;
+            border-left: 3px solid var(--primary);
+            font-size: 13px;
+            color: var(--text-light);
+        }
+        
+        .timeline-content.tool-args {
+            background: #fffbeb;
+            padding: 10px;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 12px;
+            overflow-x: auto;
+        }
+        
+        .timeline-content.tool-result {
+            background: #f0fdf4;
+            padding: 10px;
+            border-radius: 6px;
+            font-family: monospace;
+            font-size: 12px;
+            max-height: 100px;
+            overflow-y: auto;
+        }
+        
+        /* Tool Stats */
+        .tool-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            gap: 12px;
+        }
+        
+        .tool-stat {
+            background: var(--card-bg);
+            padding: 16px;
+            border-radius: 10px;
+            text-align: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        .tool-stat .icon {
+            font-size: 24px;
+            margin-bottom: 8px;
+        }
+        
+        .tool-stat .name {
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 4px;
+        }
+        
+        .tool-stat .count {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--primary);
+        }
+        
+        /* Charts */
+        .chart-container {
+            background: var(--card-bg);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+        
+        .chart-title {
+            font-size: 16px;
+            font-weight: 600;
+            margin-bottom: 16px;
+        }
+        
+        .bar-chart {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        
+        .bar-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        
+        .bar-label {
+            width: 100px;
+            font-size: 13px;
+            flex-shrink: 0;
+        }
+        
+        .bar-value {
+            width: 60px;
+            text-align: right;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        
+        .bar-track {
+            flex: 1;
+            height: 24px;
+            background: var(--bg);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        
+        .bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, var(--primary), #60a5fa);
+            border-radius: 4px;
+            transition: width 0.5s ease;
+        }
+        
+        /* Hidden sections */
+        .section {
+            display: none;
+        }
+        
+        .section.active {
+            display: block;
+        }
+        
+        /* Search */
+        .search-box {
+            margin-bottom: 20px;
+        }
+        
+        .search-input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 14px;
+            transition: border-color 0.2s;
+        }
+        
+        .search-input:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        
+        /* Responsive */
+        @media (max-width: 768px) {
+            .header .meta {
+                flex-direction: column;
+                gap: 8px;
+            }
+            
+            .stats-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header -->
+        <div class="header">
+            <h1>🔍 OpenClaw Session Trace</h1>
+            <div class="meta">
+                <div class="meta-item">
+                    <span>📁</span>
+                    <span id="sessionId">Loading...</span>
+                </div>
+                <div class="meta-item">
+                    <span>📂</span>
+                    <span id="cwd">Loading...</span>
+                </div>
+                <div class="meta-item">
+                    <span>💰</span>
+                    <span id="totalCost">$0.00</span>
+                </div>
+                <div class="meta-item">
+                    <span>📊</span>
+                    <span id="totalTokens">0</span>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Stats -->
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="label">LLM 调用次数</div>
+                <div class="value" id="llmCount">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">Tool 调用次数</div>
+                <div class="value success" id="toolCount">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">用户消息</div>
+                <div class="value warning" id="userCount">0</div>
+            </div>
+            <div class="stat-card">
+                <div class="label">总费用 (USD)</div>
+                <div class="value danger" id="costDisplay">$0.00</div>
+            </div>
+        </div>
+        
+        <!-- Tabs -->
+        <div class="tabs">
+            <button class="tab active" data-tab="timeline">📜 时间线</button>
+            <button class="tab" data-tab="tools">🔧 工具统计</button>
+            <button class="tab" data-tab="costs">💰 费用分析</button>
+        </div>
+        
+        <!-- Search -->
+        <div class="search-box">
+            <input type="text" class="search-input" placeholder="🔍 搜索调用记录..." id="searchInput">
+        </div>
+        
+        <!-- Timeline Section -->
+        <div class="section active" id="timelineSection">
+            <div class="timeline" id="timeline"></div>
+        </div>
+        
+        <!-- Tools Section -->
+        <div class="section" id="toolsSection">
+            <div class="tool-stats" id="toolStats"></div>
+        </div>
+        
+        <!-- Costs Section -->
+        <div class="section" id="costsSection">
+            <div class="chart-container">
+                <div class="chart-title">📊 Token 使用分布</div>
+                <div class="bar-chart" id="tokenChart"></div>
+            </div>
+            <div class="chart-container">
+                <div class="chart-title">💵 费用分布</div>
+                <div class="bar-chart" id="costChart"></div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // Data from Python
+        const traceData = {{TRACE_DATA}};
+        
+        // Initialize
+        function init() {
+            renderHeader();
+            renderStats();
+            renderTimeline();
+            renderToolStats();
+            renderCostCharts();
+            setupTabs();
+            setupSearch();
+        }
+        
+        function renderHeader() {
+            const meta = traceData.metadata || {};
+            document.getElementById('sessionId').textContent = (meta.id || '').substring(0, 8);
+            document.getElementById('cwd').textContent = (meta.cwd || '').split('/').pop();
+            document.getElementById('totalCost').textContent = '$' + (traceData.total_cost || 0).toFixed(4);
+            document.getElementById('totalTokens').textContent = (traceData.total_tokens || 0).toLocaleString();
+        }
+        
+        function renderStats() {
+            const steps = traceData.steps || [];
+            const llmCalls = traceData.llm_calls || [];
+            const tools = traceData.tools || [];
+            
+            const userCount = steps.filter(s => s.role === 'user').length;
+            const toolCount = tools.length;
+            
+            document.getElementById('llmCount').textContent = llmCalls.length;
+            document.getElementById('toolCount').textContent = toolCount;
+            document.getElementById('userCount').textContent = userCount;
+            document.getElementById('costDisplay').textContent = '$' + (traceData.total_cost || 0).toFixed(4);
+        }
+        
+        function renderTimeline() {
+            const timeline = document.getElementById('timeline');
+            const steps = traceData.steps || [];
+            
+            let html = '';
+            
+            for (const step of steps) {
+                const timestamp = formatTime(step.timestamp);
+                const role = step.role;
+                
+                if (role === 'user') {
+                    const text = truncate(step.text || '', 100);
+                    html += `
+                        <div class="timeline-item user" data-search="${text}">
+                            <div class="timeline-header">
+                                <span class="timeline-role user">👤 User</span>
+                                <span class="timeline-time">${timestamp}</span>
+                            </div>
+                            <div class="timeline-content">${escapeHtml(text)}</div>
+                        </div>
+                    `;
+                } else if (role === 'assistant') {
+                    // Thinking
+                    if (step.thinking) {
+                        html += `
+                            <div class="timeline-item assistant" data-search="thinking">
+                                <div class="timeline-header">
+                                    <span class="timeline-role assistant">🤔 Thinking</span>
+                                    <span class="timeline-time">${timestamp}</span>
+                                </div>
+                                <div class="timeline-content thinking">💭 ${escapeHtml(truncate(step.thinking, 200))}</div>
+                            </div>
+                        `;
+                    }
+                    
+                    // Tool Calls
+                    for (const tc of (step.tool_calls || [])) {
+                        const args = JSON.stringify(tc.arguments || {}, null, 2);
+                        html += `
+                            <div class="timeline-item tool-call" data-search="${tc.name}">
+                                <div class="timeline-header">
+                                    <span class="timeline-role tool-call">🔧 → ${tc.name}</span>
+                                    <span class="timeline-time">${timestamp}</span>
+                                </div>
+                                <div class="timeline-content tool-args">${escapeHtml(truncate(args, 500))}</div>
+                            </div>
+                        `;
+                    }
+                    
+                    // Text Response
+                    if (step.text) {
+                        html += `
+                            <div class="timeline-item assistant" data-search="response">
+                                <div class="timeline-header">
+                                    <span class="timeline-role assistant">💬 Assistant</span>
+                                    <span class="timeline-time">${timestamp}</span>
+                                </div>
+                                <div class="timeline-content">${escapeHtml(truncate(step.text, 300))}</div>
+                            </div>
+                        `;
+                    }
+                } else if (role === 'toolResult') {
+                    const content = step.content?.[0]?.text || '';
+                    html += `
+                        <div class="timeline-item tool-result" data-search="${step.toolName}">
+                            <div class="timeline-header">
+                                <span class="timeline-role tool-result">✅ ← ${step.toolName}</span>
+                                <span class="timeline-time">${timestamp}</span>
+                            </div>
+                            <div class="timeline-content tool-result">${escapeHtml(truncate(content, 300))}</div>
+                        </div>
+                    `;
+                }
+            }
+            
+            timeline.innerHTML = html;
+        }
+        
+        function renderToolStats() {
+            const tools = traceData.tools || [];
+            const toolCounts = {};
+            
+            for (const tc of tools) {
+                const name = tc.name || 'unknown';
+                toolCounts[name] = (toolCounts[name] || 0) + 1;
+            }
+            
+            const sorted = Object.entries(toolCounts).sort((a, b) => b[1] - a[1]);
+            
+            const icons = {
+                'exec': '⚡',
+                'read': '📖',
+                'write': '✏️',
+                'browser': '🌐',
+                'web_search': '🔍',
+                'web_fetch': '📥',
+                'message': '💬',
+                'memory': '🧠',
+                'cron': '⏰',
+                'image': '🖼️',
+                'tts': '🔊',
+                'default': '🔧'
+            };
+            
+            let html = '';
+            for (const [name, count] of sorted) {
+                const icon = icons[name] || icons.default;
+                html += `
+                    <div class="tool-stat">
+                        <div class="icon">${icon}</div>
+                        <div class="name">${name}</div>
+                        <div class="count">${count}</div>
+                    </div>
+                `;
+            }
+            
+            document.getElementById('toolStats').innerHTML = html;
+        }
+        
+        function renderCostCharts() {
+            const steps = traceData.steps || [];
+            const tokenData = {};
+            const costData = {};
+            
+            for (const step of steps) {
+                const usage = step.usage || {};
+                if (usage.input !== undefined) {
+                    const provider = usage.provider || 'unknown';
+                    tokenData[provider] = (tokenData[provider] || 0) + (usage.input || 0) + (usage.output || 0);
+                    costData[provider] = (costData[provider] || 0) + (usage.cost?.total || 0);
+                }
+            }
+            
+            const maxToken = Math.max(...Object.values(tokenData), 1);
+            const maxCost = Math.max(...Object.values(costData), 0.01);
+            
+            let tokenHtml = '';
+            for (const [provider, tokens] of Object.entries(tokenData).sort((a, b) => b[1] - a[1])) {
+                const percent = (tokens / maxToken * 100).toFixed(1);
+                tokenHtml += `
+                    <div class="bar-item">
+                        <div class="bar-label">${provider}</div>
+                        <div class="bar-value">${tokens.toLocaleString()}</div>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: ${percent}%"></div>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            let costHtml = '';
+            for (const [provider, cost] of Object.entries(costData).sort((a, b) => b[1] - a[1])) {
+                const percent = (cost / maxCost * 100).toFixed(1);
+                costHtml += `
+                    <div class="bar-item">
+                        <div class="bar-label">${provider}</div>
+                        <div class="bar-value">$${cost.toFixed(4)}</div>
+                        <div class="bar-track">
+                            <div class="bar-fill" style="width: ${percent}%"></div>
+                        </div>
+                    </div>
+                `;
+            }
+            
+            document.getElementById('tokenChart').innerHTML = tokenHtml;
+            document.getElementById('costChart').innerHTML = costHtml;
+        }
+        
+        function setupTabs() {
+            const tabs = document.querySelectorAll('.tab');
+            tabs.forEach(tab => {
+                tab.addEventListener('click', () => {
+                    tabs.forEach(t => t.classList.remove('active'));
+                    tab.classList.add('active');
+                    
+                    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+                    document.getElementById(tab.dataset.tab + 'Section').classList.add('active');
+                });
+            });
+        }
+        
+        function setupSearch() {
+            const input = document.getElementById('searchInput');
+            input.addEventListener('input', (e) => {
+                const query = e.target.value.toLowerCase();
+                document.querySelectorAll('.timeline-item').forEach(item => {
+                    const searchText = item.dataset.search?.toLowerCase() || '';
+                    item.style.display = searchText.includes(query) || query === '' ? 'block' : 'none';
+                });
+            });
+        }
+        
+        // Utils
+        function formatTime(timestamp) {
+            if (!timestamp) return '';
+            try {
+                const dt = new Date(timestamp.replace('Z', '+00:00'));
+                return dt.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            } catch {
+                return timestamp.substring(11, 19);
+            }
+        }
+        
+        function truncate(str, len) {
+            if (!str) return '';
+            return str.length > len ? str.substring(0, len) + '...' : str;
+        }
+        
+        function escapeHtml(text) {
+            const div = document.createElement('div');
+            div.textContent = text;
+            return div.innerHTML;
+        }
+        
+        // Start
+        init();
+    </script>
+</body>
+</html>
